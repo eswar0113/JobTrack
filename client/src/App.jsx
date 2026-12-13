@@ -3,30 +3,52 @@ import {
   BriefcaseBusiness,
   ChevronDown,
   CircleHelp,
-  Command,
+  LogOut,
   Plus,
   Search,
   SlidersHorizontal,
   Sparkles,
+  UserRound,
 } from 'lucide-react'
 import {
   createApplication,
   fetchApplications,
   fetchApplicationStats,
+  fetchCurrentUser,
   getApiErrorMessage,
+  isUnauthorized,
+  loginAccount,
+  logoutAccount,
+  registerAccount,
   removeApplication,
+  saveProfile,
   updateApplication,
   updateApplicationStatus,
 } from './api/applications.js'
+import AccountPage from './components/AccountPage.jsx'
 import ApplicationForm from './components/ApplicationForm.jsx'
 import ApplicationList from './components/ApplicationList.jsx'
 import DashboardStats from './components/DashboardStats.jsx'
+import ProfileSetupPage from './components/ProfileSetupPage.jsx'
 import './App.css'
 
 const emptyStats = { total: 0, interviews: 0, selected: 0, rejected: 0 }
 const filters = ['All applications', 'Applied', 'Interview', 'Selected', 'Rejected']
 
+function getInitials(name, email) {
+  const words = (name || email || 'JS').trim().split(/\s+/)
+  return words.slice(0, 2).map((word) => word[0]).join('').toUpperCase()
+}
+
 function App() {
+  const [user, setUser] = useState(null)
+  const [authLoading, setAuthLoading] = useState(true)
+  const [authMode, setAuthMode] = useState('login')
+  const [authError, setAuthError] = useState('')
+  const [authBusy, setAuthBusy] = useState(false)
+  const [activePage, setActivePage] = useState('dashboard')
+  const [profileSaving, setProfileSaving] = useState(false)
+  const [profileError, setProfileError] = useState('')
   const [applications, setApplications] = useState([])
   const [stats, setStats] = useState(emptyStats)
   const [search, setSearch] = useState('')
@@ -38,6 +60,36 @@ function App() {
   const [editingApplication, setEditingApplication] = useState(null)
   const [saving, setSaving] = useState(false)
   const [updatingId, setUpdatingId] = useState('')
+
+  useEffect(() => {
+    let active = true
+    fetchCurrentUser()
+      .then((currentUser) => {
+        if (!active) return
+        setUser(currentUser)
+        if (!currentUser.profileComplete) setActivePage('profile')
+      })
+      .catch((requestError) => {
+        if (active && !isUnauthorized(requestError)) {
+          setAuthError(getApiErrorMessage(requestError))
+        }
+      })
+      .finally(() => {
+        if (active) setAuthLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const handleUnauthorized = useCallback((requestError) => {
+    if (!isUnauthorized(requestError)) return false
+    setUser(null)
+    setActivePage('dashboard')
+    setAuthMode('login')
+    setAuthError(getApiErrorMessage(requestError))
+    return true
+  }, [])
 
   const loadData = useCallback(async (query, filter) => {
     setLoading(true)
@@ -51,16 +103,67 @@ function App() {
       setApplications(nextApplications)
       setStats(nextStats)
     } catch (requestError) {
+      if (handleUnauthorized(requestError)) return
       setError(getApiErrorMessage(requestError))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [handleUnauthorized])
 
   useEffect(() => {
+    if (!user?.profileComplete || activePage !== 'dashboard') return undefined
     const timeout = window.setTimeout(() => loadData(search.trim(), activeFilter), 250)
     return () => window.clearTimeout(timeout)
-  }, [search, activeFilter, loadData])
+  }, [search, activeFilter, loadData, user, activePage])
+
+  async function handleAuthSubmit(credentials) {
+    setAuthBusy(true)
+    setAuthError('')
+    try {
+      const signedInUser =
+        authMode === 'register'
+          ? await registerAccount(credentials)
+          : await loginAccount(credentials)
+      setUser(signedInUser)
+      setActivePage(signedInUser.profileComplete ? 'dashboard' : 'profile')
+      setProfileError('')
+    } catch (requestError) {
+      setAuthError(getApiErrorMessage(requestError))
+    } finally {
+      setAuthBusy(false)
+    }
+  }
+
+  async function handleLogout() {
+    setAuthError('')
+    try {
+      await logoutAccount()
+      setUser(null)
+      setActivePage('dashboard')
+      setAuthMode('login')
+      setApplications([])
+      setStats(emptyStats)
+    } catch (requestError) {
+      setProfileError(getApiErrorMessage(requestError))
+    }
+  }
+
+  async function handleProfileSave(profile) {
+    setProfileSaving(true)
+    setProfileError('')
+    try {
+      const savedProfile = await saveProfile(profile)
+      setUser(savedProfile)
+      setActivePage('dashboard')
+      setError('')
+    } catch (requestError) {
+      if (!handleUnauthorized(requestError)) {
+        setProfileError(getApiErrorMessage(requestError))
+      }
+    } finally {
+      setProfileSaving(false)
+    }
+  }
 
   function openCreateForm() {
     setEditingApplication(null)
@@ -87,6 +190,7 @@ function App() {
       setEditingApplication(null)
       await loadData(search.trim(), activeFilter)
     } catch (requestError) {
+      if (handleUnauthorized(requestError)) return
       setModalError(getApiErrorMessage(requestError))
     } finally {
       setSaving(false)
@@ -102,6 +206,7 @@ function App() {
       await removeApplication(application._id)
       await loadData(search.trim(), activeFilter)
     } catch (requestError) {
+      if (handleUnauthorized(requestError)) return
       setError(getApiErrorMessage(requestError))
     }
   }
@@ -113,6 +218,7 @@ function App() {
       await updateApplicationStatus(application._id, status)
       await loadData(search.trim(), activeFilter)
     } catch (requestError) {
+      if (handleUnauthorized(requestError)) return
       setError(getApiErrorMessage(requestError))
     } finally {
       setUpdatingId('')
@@ -121,6 +227,47 @@ function App() {
 
   const isEmpty = !loading && !error && applications.length === 0
   const hasFilters = Boolean(search.trim()) || activeFilter !== 'All applications'
+
+  if (authLoading) {
+    return (
+      <main className="account-page">
+        <div className="account-loading" role="status">Loading your JobTrack workspace…</div>
+      </main>
+    )
+  }
+
+  if (!user) {
+    return (
+      <AccountPage
+        mode={authMode}
+        busy={authBusy}
+        error={authError}
+        onModeChange={(mode) => {
+          setAuthMode(mode)
+          setAuthError('')
+        }}
+        onSubmit={handleAuthSubmit}
+      />
+    )
+  }
+
+  if (!user.profileComplete || activePage === 'profile') {
+    return (
+      <ProfileSetupPage
+        key={user.id}
+        profile={user}
+        required={!user.profileComplete}
+        busy={profileSaving}
+        error={profileError}
+        onCancel={() => {
+          setProfileError('')
+          setActivePage('dashboard')
+        }}
+        onLogout={handleLogout}
+        onSubmit={handleProfileSave}
+      />
+    )
+  }
 
   return (
     <div className="app-shell">
@@ -136,8 +283,11 @@ function App() {
         </div>
         <span className="side-label">WORKSPACE</span>
         <nav className="side-nav" aria-label="Main navigation">
-          <a className="nav-item active" href="#applications"><BriefcaseBusiness size={17} />Applications<span className="nav-count">{stats.total}</span></a>
+          <a className={`nav-item ${activePage === 'dashboard' ? 'active' : ''}`} href="#applications" onClick={() => setActivePage('dashboard')}><BriefcaseBusiness size={17} />Applications<span className="nav-count">{stats.total}</span></a>
           <a className="nav-item" href="#overview"><Sparkles size={17} />Overview</a>
+          <button className="nav-item nav-button" type="button" onClick={() => setActivePage('profile')}>
+            <UserRound size={17} />Profile
+          </button>
         </nav>
         <div className="sidebar-bottom">
           <div className="sidebar-tip">
@@ -147,9 +297,17 @@ function App() {
           </div>
           <a className="nav-item help-link" href="mailto:support@jobtrack.app"><CircleHelp size={17} />Help &amp; support</a>
           <div className="profile-row">
-            <span className="profile-avatar">JD</span>
-            <span className="profile-copy"><strong>Job seeker</strong><small>Personal plan</small></span>
-            <button className="icon-button profile-menu" type="button" aria-label="Profile options" disabled><Command size={17} /></button>
+            <span className="profile-avatar">{getInitials(user.name, user.email)}</span>
+            <span className="profile-copy"><strong>{user.name}</strong><small>{user.email}</small></span>
+            <button
+              className="icon-button profile-menu"
+              type="button"
+              onClick={handleLogout}
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <LogOut size={16} />
+            </button>
           </div>
         </div>
       </aside>

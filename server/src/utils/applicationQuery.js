@@ -22,3 +22,10 @@ export function buildApplicationFilter({ search, status }) {
 
   return filter
 }
+
+export function buildOwnedApplicationFilter({ search, status, userId }) {
+  return {
+    ...buildApplicationFilter({ search, status }),
+    user: userId,
+  }
+}

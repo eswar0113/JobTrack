@@ -2,7 +2,7 @@ import mongoose from 'mongoose'
 import JobApplication, {
   APPLICATION_STATUSES,
 } from '../models/JobApplication.js'
-import { buildApplicationFilter } from '../utils/applicationQuery.js'
+import { buildOwnedApplicationFilter } from '../utils/applicationQuery.js'
 
 const editableFields = [
   'companyName',
@@ -38,7 +38,11 @@ function validateId(id) {
 export async function listApplications(req, res) {
   const search = typeof req.query.search === 'string' ? req.query.search.trim() : ''
   const status = typeof req.query.status === 'string' ? req.query.status : ''
-  const filter = buildApplicationFilter({ search, status })
+  const filter = buildOwnedApplicationFilter({
+    search,
+    status,
+    userId: req.user._id,
+  })
   const applications = await JobApplication.find(filter).sort({
     applicationDate: -1,
     createdAt: -1,
@@ -47,10 +51,12 @@ export async function listApplications(req, res) {
   res.json({ applications })
 }
 
-export async function getApplicationStats(_req, res) {
+export async function getApplicationStats(req, res) {
+  const userId = req.user._id
   const [total, groupedCounts] = await Promise.all([
-    JobApplication.countDocuments(),
+    JobApplication.countDocuments({ user: userId }),
     JobApplication.aggregate([
+      { $match: { user: userId } },
       { $group: { _id: '$status', count: { $sum: 1 } } },
     ]),
   ])
@@ -69,7 +75,10 @@ export async function getApplicationStats(_req, res) {
 
 export async function getApplication(req, res) {
   validateId(req.params.id)
-  const application = await JobApplication.findById(req.params.id)
+  const application = await JobApplication.findOne({
+    _id: req.params.id,
+    user: req.user._id,
+  })
   if (!application) {
     return res.status(404).json({ message: 'Application not found.' })
   }
@@ -77,14 +86,17 @@ export async function getApplication(req, res) {
 }
 
 export async function createApplication(req, res) {
-  const application = await JobApplication.create(getEditableFields(req.body))
+  const application = await JobApplication.create({
+    ...getEditableFields(req.body),
+    user: req.user._id,
+  })
   res.status(201).json({ application })
 }
 
 export async function updateApplication(req, res) {
   validateId(req.params.id)
   const application = await JobApplication.findByIdAndUpdate(
-    req.params.id,
+    { _id: req.params.id, user: req.user._id },
     getEditableFields(req.body),
     { new: true, runValidators: true },
   )
@@ -107,7 +119,10 @@ export async function updateApplicationStatus(req, res) {
 
 export async function deleteApplication(req, res) {
   validateId(req.params.id)
-  const application = await JobApplication.findByIdAndDelete(req.params.id)
+  const application = await JobApplication.findOneAndDelete({
+    _id: req.params.id,
+    user: req.user._id,
+  })
   if (!application) {
     return res.status(404).json({ message: 'Application not found.' })
   }

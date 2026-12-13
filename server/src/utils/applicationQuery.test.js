@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import JobApplication from '../models/JobApplication.js'
-import { buildApplicationFilter } from './applicationQuery.js'
+import {
+  buildApplicationFilter,
+  buildOwnedApplicationFilter,
+} from './applicationQuery.js'
 
 test('application schema requires company, role, and location', async () => {
-  const application = new JobApplication({})
+  const application = new JobApplication({ user: '507f1f77bcf86cd799439011' })
 
   await assert.rejects(application.validate(), (error) => {
     assert.ok(error)
@@ -18,6 +21,7 @@ test('application schema requires company, role, and location', async () => {
 
 test('application schema defaults status and notes', async () => {
   const application = new JobApplication({
+    user: '507f1f77bcf86cd799439011',
     companyName: 'Acme',
     role: 'Engineer',
     location: 'Remote',
@@ -30,6 +34,7 @@ test('application schema defaults status and notes', async () => {
 
 test('application schema rejects unsupported statuses', async () => {
   const application = new JobApplication({
+    user: '507f1f77bcf86cd799439011',
     companyName: 'Acme',
     role: 'Engineer',
     location: 'Remote',
@@ -55,5 +60,23 @@ test('status filter rejects unsupported values', () => {
   assert.throws(
     () => buildApplicationFilter({ status: 'Pending' }),
     { statusCode: 400 },
+  )
+})
+
+test('owned application filter always scopes results to the authenticated user', () => {
+  assert.deepEqual(
+    buildOwnedApplicationFilter({
+      search: 'Acme',
+      status: 'Interview',
+      userId: 'owner-id',
+    }),
+    {
+      status: 'Interview',
+      $or: [
+        { companyName: { $regex: 'Acme', $options: 'i' } },
+        { role: { $regex: 'Acme', $options: 'i' } },
+      ],
+      user: 'owner-id',
+    },
   )
 })

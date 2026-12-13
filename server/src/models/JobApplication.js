@@ -9,6 +9,12 @@ export const APPLICATION_STATUSES = [
 
 const jobApplicationSchema = new mongoose.Schema(
   {
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+      index: true,
+    },
     companyName: {
       type: String,
       required: [true, 'Company name is required.'],
