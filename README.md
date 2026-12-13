@@ -68,32 +68,94 @@ Job details are entered by the user. JobTrack does **not** import applications f
 
 ## 4. Application Architecture
 
-```text
-React 19 + Vite
-  App.jsx and components ── Axios + session cookie ── Express 5 REST API
-                                                    ├── auth/profile middleware and routes
-                                                    ├── controllers and Mongoose validation
-                                                    └── MongoDB Atlas
+### System overview
+
+```mermaid
+flowchart LR
+    subgraph Client["🖥️ Frontend — React 19 + Vite"]
+        UI["Components<br/>(auth, profile, applications,<br/>timeline, analytics, upcoming)"]
+        APP["App.jsx<br/>(signed-in state)"]
+        AX["api/ — Axios helpers"]
+        UI --> APP --> AX
+    end
+
+    subgraph Server["⚙️ Backend — Express 5 REST API"]
+        MW["middleware/<br/>CORS · CSRF · rate limit · auth"]
+        RT["routes/"]
+        CT["controllers/"]
+        UT["utils/<br/>queries · analytics"]
+        MD["models/<br/>Mongoose schemas"]
+        MW --> RT --> CT
+        CT --> UT
+        CT --> MD
+    end
+
+    subgraph DB["🗄️ MongoDB Atlas"]
+        COL["users · profiles<br/>applications · activities"]
+        SES["sessions<br/>(connect-mongo)"]
+    end
+
+    AX -- "HTTPS + HttpOnly session cookie" --> MW
+    MD --> COL
+    MW -. "session lookup" .-> SES
 ```
 
-**Frontend (`client/src/`)**
-- `App.jsx` manages the signed-in state and dashboard actions
-- `api/` holds the Axios helpers
-- `components/` holds the account, profile, application, timeline, analytics, and upcoming-activity UI
+### Project structure
 
-**Backend (`server/src/`)**
-- `app.js` puts the middleware and routes together
-- `routes/` maps the endpoints
-- `controllers/` handles requests
-- `models/` holds the Mongoose schemas
-- `middleware/` protects requests
-- `utils/` builds bounded queries and analytics
+```text
+jobtrack/
+├── client/                     # React 19 + Vite frontend
+│   ├── src/
+│   │   ├── api/                # Axios helpers (base URL, error mapping)
+│   │   ├── components/         # Account, profile, application, timeline,
+│   │   │                       # analytics, and upcoming-activity UI
+│   │   └── App.jsx             # Signed-in state and dashboard actions
+│   ├── .env.example
+│   └── vite.config.js          # /api proxy → API_PROXY_TARGET
+│
+├── server/                     # Express 5 REST API
+│   ├── src/
+│   │   ├── app.js              # Combines middleware and routes
+│   │   ├── routes/             # Endpoint mapping
+│   │   ├── controllers/        # Request handling
+│   │   ├── models/             # Mongoose schemas
+│   │   ├── middleware/         # Auth, CSRF, CORS, rate limiting
+│   │   └── utils/              # Bounded queries and analytics
+│   └── .env.example
+│
+└── screenshots/
+```
 
-**Authentication flow**
-- Sessions are stored on the server in MongoDB. The browser only gets an HttpOnly cookie, which is marked Secure in production.
-- The session ID is regenerated at login.
+### Request lifecycle
+
+```text
+Browser ──► CORS check ──► CSRF / Sec-Fetch-Site check ──► Rate limiter
+        ──► Session auth (MongoDB store) ──► Route ──► Controller
+        ──► Mongoose validation ──► MongoDB Atlas (owner-scoped query)
+        ◄── JSON response  { ... } or { "message": "..." }
+```
+
+### Authentication flow
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as Express API
+    participant M as MongoDB
+
+    B->>A: POST /api/auth/login
+    A->>M: Find user, verify bcrypt hash
+    A->>A: Regenerate session ID
+    A->>M: Store session
+    A-->>B: Set-Cookie (HttpOnly, Secure in prod, SameSite=Lax)
+    B->>A: GET /api/applications (cookie)
+    A->>M: Load session → query by owner
+    A-->>B: Only this user's applications
+```
+
+- Sessions live on the server in MongoDB. The browser only holds an HttpOnly cookie.
 - SameSite defaults to `Lax`. `Strict` is supported, and `None` is allowed only in production over HTTPS.
-- CORS accepts only the configured frontend origin. State-changing requests from another origin, or with `Sec-Fetch-Site: cross-site`, are rejected.
+- CORS accepts only the configured `CLIENT_ORIGIN`. State-changing requests from another origin, or that carry `Sec-Fetch-Site: cross-site`, are rejected.
 
 ---
 
@@ -184,7 +246,7 @@ npm audit --prefix server
 | Frontend tests | ✅ 7 passed |
 | Frontend lint | ✅ Passed |
 | Production build | ✅ Passed |
-| `npm audit` (server) | ✅ 0 vulnerabilities |
+| `npm audit` (server and client) | ✅ 0 vulnerabilities |
 
 The skipped test is the two-account HTTP/MongoDB integration test. To run it, set `TEST_MONGODB_URI` to a disposable database whose name contains `test`, then run `npm --prefix server test`. It does **not** fall back to `MONGODB_URI`. The test creates temporary accounts and applications and deletes them afterwards.
 
@@ -248,7 +310,7 @@ All endpoints are under `/api`. Errors return `{ "message": "..." }`.
 | `GET` | `/applications` | List your applications (`search`, `status`, `page`, `limit`) |
 | `GET` | `/applications/stats` | Status counts and the last 12 months of activity |
 | `GET` | `/applications/suggestions` | Your distinct company, role, and location values |
-| `GET` | `/applications/upcoming` | Upcoming interviews and follow-ups (`days` ≤ 90) |
+| `GET` | `/applications/upcoming` | Interviews for applications marked Interview and follow-ups for active Applied or Interview applications (`days` ≤ 90) |
 | `POST` | `/applications` | Create an application |
 | `GET` | `/applications/:id` | Read one application |
 | `PUT` / `PATCH` | `/applications/:id` | Update an application |
@@ -288,9 +350,9 @@ All endpoints are under `/api`. Errors return `{ "message": "..." }`.
 
 - The rate limiter stores its data in memory, so running several API instances needs a shared store.
 - The MongoDB integration test has not been run, because it needs `TEST_MONGODB_URI`.
-- Frontend tests cover API error mapping and date/time serialisation, but they don't render components yet.
+- Frontend tests cover API error mapping, saved-value suggestion filtering, and date/time serialisation, but they don't render React components yet.
 - Interview notifications, job-board imports, and a verified live deployment are out of scope.
-- Dependency audit: 4 advisories were fixed by upgrading `connect-mongo` to v6 (with the MongoDB 7.9 driver) and replacing `nodemon` with Node's built-in `--watch`. Re-run the audit after any dependency changes.
+- An earlier dependency audit found 4 advisories. They were resolved by upgrading `connect-mongo` to v6 (with the MongoDB 7.9 driver) and replacing `nodemon` with Node's built-in `--watch`; the latest server and client audits each report 0 vulnerabilities. Re-run audits after dependency changes.
 
 ---
 
