@@ -10,7 +10,9 @@ export function errorHandler(error, _req, res, _next) {
     (error.status >= 400 && error.status < 500 ? error.status : undefined) ||
     (error.name === 'ValidationError' || error.name === 'CastError' ? 400 : 500)
   const message =
-    error.name === 'ValidationError'
+    statusCode >= 500
+      ? 'Internal server error.'
+      : error.name === 'ValidationError'
       ? Object.values(error.errors)
           .map(({ message: validationMessage }) => validationMessage)
           .join(' ')

@@ -1,20 +1,21 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   BriefcaseBusiness,
-  ChevronDown,
   CircleHelp,
   LogOut,
   Plus,
   Search,
-  SlidersHorizontal,
   Sparkles,
   UserRound,
 } from 'lucide-react'
 import {
   createApplication,
+  addApplicationActivity,
   fetchApplications,
   fetchApplicationStats,
+  fetchApplicationSuggestions,
   fetchCurrentUser,
+  fetchUpcomingActivities,
   getApiErrorMessage,
   isUnauthorized,
   loginAccount,
@@ -29,10 +30,14 @@ import AccountPage from './components/AccountPage.jsx'
 import ApplicationForm from './components/ApplicationForm.jsx'
 import ApplicationList from './components/ApplicationList.jsx'
 import DashboardStats from './components/DashboardStats.jsx'
+import MonthlyActivity from './components/MonthlyActivity.jsx'
 import ProfileSetupPage from './components/ProfileSetupPage.jsx'
+import UpcomingActivities from './components/UpcomingActivities.jsx'
 import './App.css'
 
-const emptyStats = { total: 0, interviews: 0, selected: 0, rejected: 0 }
+const emptyStats = { total: 0, applied: 0, interviews: 0, selected: 0, rejected: 0 }
+const emptyPagination = { page: 1, limit: 10, total: 0, totalPages: 0 }
+const emptySuggestions = { companyNames: [], roles: [], locations: [] }
 const filters = ['All applications', 'Applied', 'Interview', 'Selected', 'Rejected']
 
 function getInitials(name, email) {
@@ -45,21 +50,50 @@ function App() {
   const [authLoading, setAuthLoading] = useState(true)
   const [authMode, setAuthMode] = useState('login')
   const [authError, setAuthError] = useState('')
+  const [authNotice, setAuthNotice] = useState('')
   const [authBusy, setAuthBusy] = useState(false)
   const [activePage, setActivePage] = useState('dashboard')
   const [profileSaving, setProfileSaving] = useState(false)
   const [profileError, setProfileError] = useState('')
   const [applications, setApplications] = useState([])
   const [stats, setStats] = useState(emptyStats)
+  const [upcomingActivities, setUpcomingActivities] = useState([])
+  const [pagination, setPagination] = useState(emptyPagination)
+  const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [activeFilter, setActiveFilter] = useState('All applications')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [successMessage, setSuccessMessage] = useState('')
   const [modalError, setModalError] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editingApplication, setEditingApplication] = useState(null)
+  const [savedSuggestions, setSavedSuggestions] = useState(emptySuggestions)
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false)
+  const [suggestionsError, setSuggestionsError] = useState('')
   const [saving, setSaving] = useState(false)
   const [updatingId, setUpdatingId] = useState('')
+  const searchInputRef = useRef(null)
+
+  useEffect(() => {
+    function handleSearchShortcut(event) {
+      if (event.key !== '/' || event.altKey || event.ctrlKey || event.metaKey) return
+
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || target.matches('input, textarea, select, [role="textbox"]'))
+      ) {
+        return
+      }
+
+      event.preventDefault()
+      searchInputRef.current?.focus()
+    }
+
+    window.addEventListener('keydown', handleSearchShortcut)
+    return () => window.removeEventListener('keydown', handleSearchShortcut)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -91,42 +125,80 @@ function App() {
     return true
   }, [])
 
-  const loadData = useCallback(async (query, filter) => {
+  useEffect(() => {
+    if (!modalOpen || !user) return undefined
+    let active = true
+
+    fetchApplicationSuggestions()
+      .then((suggestions) => {
+        if (active) setSavedSuggestions(suggestions)
+      })
+      .catch((requestError) => {
+        if (!active) return
+        if (!handleUnauthorized(requestError)) {
+          setSuggestionsError(
+            `${getApiErrorMessage(requestError)} You can still enter values manually.`,
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setSuggestionsLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [handleUnauthorized, modalOpen, user])
+
+  const loadData = useCallback(async (query, filter, requestedPage = page) => {
     setLoading(true)
     setError('')
     try {
       const status = filter === 'All applications' ? '' : filter
-      const [nextApplications, nextStats] = await Promise.all([
-        fetchApplications({ search: query, status }),
+      const [applicationResult, nextStats, nextUpcoming] = await Promise.all([
+        fetchApplications({ search: query, status, page: requestedPage }),
         fetchApplicationStats(),
+        fetchUpcomingActivities(),
       ])
-      setApplications(nextApplications)
+      const nextPagination = applicationResult.pagination || emptyPagination
+      if (nextPagination.totalPages > 0 && requestedPage > nextPagination.totalPages) {
+        setPage(nextPagination.totalPages)
+        return
+      }
+      setApplications(applicationResult.applications)
+      setPagination(nextPagination)
       setStats(nextStats)
+      setUpcomingActivities(nextUpcoming)
     } catch (requestError) {
       if (handleUnauthorized(requestError)) return
       setError(getApiErrorMessage(requestError))
     } finally {
       setLoading(false)
     }
-  }, [handleUnauthorized])
+  }, [handleUnauthorized, page])
 
   useEffect(() => {
     if (!user?.profileComplete || activePage !== 'dashboard') return undefined
-    const timeout = window.setTimeout(() => loadData(search.trim(), activeFilter), 250)
+    const timeout = window.setTimeout(() => loadData(search.trim(), activeFilter, page), 250)
     return () => window.clearTimeout(timeout)
-  }, [search, activeFilter, loadData, user, activePage])
+  }, [search, activeFilter, loadData, page, user, activePage])
 
   async function handleAuthSubmit(credentials) {
     setAuthBusy(true)
     setAuthError('')
     try {
-      const signedInUser =
-        authMode === 'register'
-          ? await registerAccount(credentials)
-          : await loginAccount(credentials)
+      if (authMode === 'register') {
+        const notice = await registerAccount(credentials)
+        setAuthNotice(notice)
+        setAuthMode('login')
+        return
+      }
+
+      const signedInUser = await loginAccount(credentials)
       setUser(signedInUser)
       setActivePage(signedInUser.profileComplete ? 'dashboard' : 'profile')
       setProfileError('')
+      setAuthNotice('')
     } catch (requestError) {
       setAuthError(getApiErrorMessage(requestError))
     } finally {
@@ -143,6 +215,9 @@ function App() {
       setAuthMode('login')
       setApplications([])
       setStats(emptyStats)
+      setSavedSuggestions(emptySuggestions)
+      setUpcomingActivities([])
+      setPagination(emptyPagination)
     } catch (requestError) {
       setProfileError(getApiErrorMessage(requestError))
     }
@@ -168,12 +243,18 @@ function App() {
   function openCreateForm() {
     setEditingApplication(null)
     setModalError('')
+    setSavedSuggestions(emptySuggestions)
+    setSuggestionsError('')
+    setSuggestionsLoading(true)
     setModalOpen(true)
   }
 
   function openEditForm(application) {
     setEditingApplication(application)
     setModalError('')
+    setSavedSuggestions(emptySuggestions)
+    setSuggestionsError('')
+    setSuggestionsLoading(true)
     setModalOpen(true)
   }
 
@@ -188,7 +269,13 @@ function App() {
       }
       setModalOpen(false)
       setEditingApplication(null)
-      await loadData(search.trim(), activeFilter)
+      setSuccessMessage(editingApplication ? 'Application updated.' : 'Application added.')
+      if (!editingApplication) {
+        setPage(1)
+        await loadData(search.trim(), activeFilter, 1)
+      } else {
+        await loadData(search.trim(), activeFilter, page)
+      }
     } catch (requestError) {
       if (handleUnauthorized(requestError)) return
       setModalError(getApiErrorMessage(requestError))
@@ -204,7 +291,8 @@ function App() {
     setError('')
     try {
       await removeApplication(application._id)
-      await loadData(search.trim(), activeFilter)
+      setSuccessMessage('Application deleted.')
+      await loadData(search.trim(), activeFilter, page)
     } catch (requestError) {
       if (handleUnauthorized(requestError)) return
       setError(getApiErrorMessage(requestError))
@@ -216,13 +304,39 @@ function App() {
     setError('')
     try {
       await updateApplicationStatus(application._id, status)
-      await loadData(search.trim(), activeFilter)
+      setSuccessMessage(`Status updated to ${status}.`)
+      await loadData(search.trim(), activeFilter, page)
     } catch (requestError) {
       if (handleUnauthorized(requestError)) return
       setError(getApiErrorMessage(requestError))
     } finally {
       setUpdatingId('')
     }
+  }
+
+  async function handleAddNote(application, note) {
+    setError('')
+    try {
+      await addApplicationActivity(application._id, note)
+      setSuccessMessage(`Activity note added for ${application.companyName}.`)
+      await loadData(search.trim(), activeFilter, page)
+      return true
+    } catch (requestError) {
+      if (!handleUnauthorized(requestError)) {
+        setError(getApiErrorMessage(requestError))
+      }
+      return false
+    }
+  }
+
+  function handleFilterChange(filter) {
+    setPage(1)
+    setActiveFilter(filter)
+  }
+
+  function handleSearchChange(value) {
+    setPage(1)
+    setSearch(value)
   }
 
   const isEmpty = !loading && !error && applications.length === 0
@@ -242,9 +356,11 @@ function App() {
         mode={authMode}
         busy={authBusy}
         error={authError}
+        notice={authNotice}
         onModeChange={(mode) => {
           setAuthMode(mode)
           setAuthError('')
+          setAuthNotice('')
         }}
         onSubmit={handleAuthSubmit}
       />
@@ -279,7 +395,6 @@ function App() {
         <div className="workspace-switcher">
           <span className="workspace-avatar">Y</span>
           <span className="workspace-copy"><strong>Your workspace</strong><small>Personal account</small></span>
-          <ChevronDown size={16} />
         </div>
         <span className="side-label">WORKSPACE</span>
         <nav className="side-nav" aria-label="Main navigation">
@@ -340,9 +455,6 @@ function App() {
                 <h2>Your applications</h2>
                 <p>A little progress each day adds up to big results.</p>
               </div>
-              <button className="text-button" type="button" disabled>
-                <SlidersHorizontal size={15} /> Customize view
-              </button>
             </div>
 
             <div className="toolbar">
@@ -354,7 +466,7 @@ function App() {
                     role="tab"
                     aria-selected={activeFilter === filter}
                     key={filter}
-                    onClick={() => setActiveFilter(filter)}
+                    onClick={() => handleFilterChange(filter)}
                   >
                     {filter}
                   </button>
@@ -364,9 +476,10 @@ function App() {
                 <Search size={16} aria-hidden="true" />
                 <span className="sr-only">Search company or role</span>
                 <input
+                  ref={searchInputRef}
                   type="search"
                   value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  onChange={(event) => handleSearchChange(event.target.value)}
                   placeholder="Search companies or roles..."
                 />
                 <kbd>/</kbd>
@@ -379,6 +492,12 @@ function App() {
                 <button className="button button-quiet" type="button" onClick={() => loadData(search.trim(), activeFilter)}>Try again</button>
               </div>
             )}
+            {successMessage && !error && (
+              <div className="success-banner" role="status">
+                <span>{successMessage}</span>
+                <button type="button" aria-label="Dismiss notification" onClick={() => setSuccessMessage('')}>Dismiss</button>
+              </div>
+            )}
 
             <ApplicationList
               applications={applications}
@@ -386,6 +505,7 @@ function App() {
               onEdit={openEditForm}
               onDelete={handleDelete}
               onStatusChange={handleStatusChange}
+              onAddNote={handleAddNote}
               updatingId={updatingId}
             />
 
@@ -398,11 +518,37 @@ function App() {
               </div>
             )}
 
-            {!loading && applications.length > 0 && (
-              <div className="list-footer">
-                Showing <strong>{applications.length}</strong> {applications.length === 1 ? 'application' : 'applications'}
+            {!loading && pagination.total > 0 && (
+              <div className="list-footer pagination-footer">
+                <span>
+                  Showing <strong>{(pagination.page - 1) * pagination.limit + 1}–{Math.min(pagination.page * pagination.limit, pagination.total)}</strong> of <strong>{pagination.total}</strong>
+                </span>
+                <div className="pagination-controls" aria-label="Application pages">
+                  <button
+                    className="button button-quiet"
+                    type="button"
+                    disabled={pagination.page <= 1}
+                    onClick={() => setPage((current) => Math.max(1, current - 1))}
+                  >
+                    Previous
+                  </button>
+                  <span>Page {pagination.page} of {pagination.totalPages}</span>
+                  <button
+                    className="button button-quiet"
+                    type="button"
+                    disabled={pagination.page >= pagination.totalPages}
+                    onClick={() => setPage((current) => Math.min(pagination.totalPages, current + 1))}
+                  >
+                    Next
+                  </button>
+                </div>
               </div>
             )}
+          </section>
+
+          <section className="dashboard-insights" aria-label="Job search insights">
+            <MonthlyActivity months={stats.monthlyApplications || []} />
+            <UpcomingActivities activities={upcomingActivities} />
           </section>
         </div>
       </main>
@@ -410,6 +556,9 @@ function App() {
       {modalOpen && (
         <ApplicationForm
           application={editingApplication}
+          savedSuggestions={savedSuggestions}
+          suggestionsLoading={suggestionsLoading}
+          suggestionsError={suggestionsError}
           saving={saving}
           error={modalError}
           onClose={() => {

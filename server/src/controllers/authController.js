@@ -39,15 +39,18 @@ export async function register(req, res) {
   }
 
   try {
-    const user = await User.create({
+    await User.create({
       email,
       passwordHash: await hashPassword(password),
     })
-    await startSession(req, user)
-    return res.status(201).json({ user: toPublicUser(user) })
+    return res.status(202).json({
+      message: 'If this email was available, your account is ready. Sign in to continue.',
+    })
   } catch (error) {
     if (error.code === 11000) {
-      return res.status(409).json({ message: 'An account with this email already exists.' })
+      return res.status(202).json({
+        message: 'If this email was available, your account is ready. Sign in to continue.',
+      })
     }
     throw error
   }

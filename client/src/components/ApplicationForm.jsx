@@ -1,11 +1,121 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { X } from 'lucide-react'
+import {
+  filterSavedApplicationSuggestions,
+  getSavedApplicationSuggestions,
+  toApplicationPayload,
+  toLocalDateTimeInput,
+} from '../utils/applicationForm.js'
 
 const statuses = ['Applied', 'Interview', 'Selected', 'Rejected']
+const sources = ['LinkedIn', 'Naukri', 'Indeed', 'Company Website', 'Other']
 
-function localDateValue(value) {
-  if (!value) return new Date().toISOString().slice(0, 10)
-  return new Date(value).toISOString().slice(0, 10)
+function SuggestionField({
+  id,
+  label,
+  name,
+  value,
+  options,
+  placeholder,
+  maxLength,
+  required,
+  autoFocus,
+  onChange,
+}) {
+  const inputRef = useRef(null)
+  const [open, setOpen] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(-1)
+  const listId = `${id}-suggestions`
+  const matches = filterSavedApplicationSuggestions(options, value)
+
+  function selectSuggestion(suggestion) {
+    onChange(name, suggestion)
+    setOpen(false)
+    setActiveIndex(-1)
+    inputRef.current?.focus()
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === 'ArrowDown' && matches.length) {
+      event.preventDefault()
+      setOpen(true)
+      setActiveIndex((current) => current < 0 ? 0 : Math.min(current + 1, matches.length - 1))
+    } else if (event.key === 'ArrowUp' && matches.length) {
+      event.preventDefault()
+      setOpen(true)
+      setActiveIndex((current) => current <= 0 ? matches.length - 1 : current - 1)
+    } else if (event.key === 'Enter' && open && activeIndex >= 0) {
+      event.preventDefault()
+      selectSuggestion(matches[activeIndex])
+    } else if (event.key === 'Escape') {
+      setOpen(false)
+      setActiveIndex(-1)
+    }
+  }
+
+  return (
+    <div className="suggestion-field">
+      <label htmlFor={id}>{label}</label>
+      <div className="suggestion-input-wrap">
+        <input
+          ref={inputRef}
+          id={id}
+          autoFocus={autoFocus}
+          name={name}
+          value={value}
+          onChange={(event) => {
+            onChange(name, event.target.value)
+            setActiveIndex(-1)
+            setOpen(true)
+          }}
+          onFocus={() => setOpen(true)}
+          onBlur={(event) => {
+            if (!event.currentTarget.parentElement?.contains(event.relatedTarget)) {
+              setOpen(false)
+              setActiveIndex(-1)
+            }
+          }}
+          onKeyDown={handleKeyDown}
+          placeholder={placeholder}
+          maxLength={maxLength}
+          required={required}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={open && options.length > 0}
+          aria-controls={listId}
+          aria-activedescendant={activeIndex >= 0 ? `${id}-option-${activeIndex}` : undefined}
+        />
+        {open && options.length > 0 && (
+          <div
+            className="suggestion-list"
+            id={listId}
+            role="listbox"
+            aria-label={`${label} suggestions`}
+          >
+            {matches.length ? matches.map((suggestion, index) => (
+              <button
+                className="suggestion-option"
+                id={`${id}-option-${index}`}
+                key={suggestion}
+                type="button"
+                role="option"
+                aria-selected={activeIndex === index}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => selectSuggestion(suggestion)}
+              >
+                {suggestion}
+              </button>
+            )) : (
+              <p className="suggestion-empty" role="status">
+                No matching saved values. You can enter a new one.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
 }
 
 function getInitialValues(application) {
@@ -13,20 +123,38 @@ function getInitialValues(application) {
     companyName: application?.companyName || '',
     role: application?.role || '',
     location: application?.location || '',
-    applicationDate: localDateValue(application?.applicationDate),
+    applicationDate: toLocalDateTimeInput(application?.applicationDate || new Date()),
     status: application?.status || 'Applied',
     notes: application?.notes || '',
+    source: application?.source || 'Other',
+    jobUrl: application?.jobUrl || '',
+    interviewDate: toLocalDateTimeInput(application?.interviewDate),
+    interviewDetails: application?.interviewDetails || '',
+    followUpDate: toLocalDateTimeInput(application?.followUpDate),
   }
 }
 
 export default function ApplicationForm({
   application,
+  savedSuggestions = { companyNames: [], roles: [], locations: [] },
+  suggestionsLoading = false,
+  suggestionsError = '',
   saving,
   error,
   onClose,
   onSubmit,
 }) {
   const [values, setValues] = useState(() => getInitialValues(application))
+  const suggestionOptions = {
+    companyName: getSavedApplicationSuggestions(savedSuggestions.companyNames, application?.companyName),
+    role: getSavedApplicationSuggestions(savedSuggestions.roles, application?.role),
+    location: getSavedApplicationSuggestions(savedSuggestions.locations, application?.location),
+  }
+  const hasSavedSuggestions = Object.values(savedSuggestions).some((items) => items.length > 0)
+
+  function handleSuggestionChange(name, value) {
+    setValues((current) => ({ ...current, [name]: value }))
+  }
 
   function handleChange(event) {
     const { name, value } = event.target
@@ -35,7 +163,7 @@ export default function ApplicationForm({
 
   function handleSubmit(event) {
     event.preventDefault()
-    onSubmit(values)
+    onSubmit(toApplicationPayload(values))
   }
 
   return (
@@ -60,45 +188,58 @@ export default function ApplicationForm({
         </div>
 
         <form className="application-form" onSubmit={handleSubmit}>
-          <label>
-            Company
-            <input
-              autoFocus
-              name="companyName"
-              value={values.companyName}
-              onChange={handleChange}
-              placeholder="e.g. Linear"
-              maxLength={100}
-              required
-            />
-          </label>
-          <label>
-            Role
-            <input
-              name="role"
-              value={values.role}
-              onChange={handleChange}
-              placeholder="e.g. Product Designer"
-              maxLength={100}
-              required
-            />
-          </label>
-          <label>
-            Location
-            <input
-              name="location"
-              value={values.location}
-              onChange={handleChange}
-              placeholder="e.g. New York, NY or Remote"
-              maxLength={150}
-              required
-            />
-          </label>
+          <SuggestionField
+            id="company-name"
+            label="Company"
+            name="companyName"
+            value={values.companyName}
+            options={suggestionOptions.companyName}
+            placeholder="e.g. Linear"
+            maxLength={100}
+            required
+            autoFocus
+            onChange={handleSuggestionChange}
+          />
+          <SuggestionField
+            id="application-role"
+            label="Role"
+            name="role"
+            value={values.role}
+            options={suggestionOptions.role}
+            placeholder="e.g. Product Designer"
+            maxLength={100}
+            required
+            onChange={handleSuggestionChange}
+          />
+          <SuggestionField
+            id="application-location"
+            label="Location"
+            name="location"
+            value={values.location}
+            options={suggestionOptions.location}
+            placeholder="e.g. New York, NY or Remote"
+            maxLength={150}
+            required
+            onChange={handleSuggestionChange}
+          />
+          {suggestionsLoading ? (
+            <p className="application-suggestion-note" role="status">Loading your saved suggestions...</p>
+          ) : suggestionsError ? (
+            <p className="application-suggestion-note" role="alert">{suggestionsError}</p>
+          ) : hasSavedSuggestions ? (
+            <p className="application-suggestion-note">
+              Choose a saved suggestion or type a new value.
+            </p>
+          ) : (
+            <p className="application-suggestion-note">
+              No saved suggestions yet. Your entries can be suggested next time.
+            </p>
+          )}
           <div className="form-row">
             <label>
-              Date applied
+              Date and time applied
               <input
-                type="date"
+                type="datetime-local"
                 name="applicationDate"
                 value={values.applicationDate}
                 onChange={handleChange}
@@ -112,6 +253,56 @@ export default function ApplicationForm({
               </select>
             </label>
           </div>
+          <div className="form-row">
+            <label>
+              Found on
+              <select name="source" value={values.source} onChange={handleChange}>
+                {sources.map((source) => <option key={source}>{source}</option>)}
+              </select>
+            </label>
+            <label>
+              Job posting URL <span className="optional-label">Optional</span>
+              <input
+                type="url"
+                name="jobUrl"
+                value={values.jobUrl}
+                onChange={handleChange}
+                placeholder="https://company.com/jobs/..."
+                maxLength={2000}
+              />
+            </label>
+          </div>
+          <div className="form-row">
+            <label>
+              Interview date <span className="optional-label">Optional</span>
+              <input
+                type="datetime-local"
+                name="interviewDate"
+                value={values.interviewDate}
+                onChange={handleChange}
+              />
+            </label>
+            <label>
+              Follow-up date <span className="optional-label">Optional</span>
+              <input
+                type="datetime-local"
+                name="followUpDate"
+                value={values.followUpDate}
+                onChange={handleChange}
+              />
+            </label>
+          </div>
+          <label>
+            Interview details <span className="optional-label">Optional</span>
+            <textarea
+              name="interviewDetails"
+              value={values.interviewDetails}
+              onChange={handleChange}
+              placeholder="Round, interviewer, meeting link, or preparation notes..."
+              maxLength={2000}
+              rows={2}
+            />
+          </label>
           <label>
             Notes <span className="optional-label">Optional</span>
             <textarea

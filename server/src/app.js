@@ -1,6 +1,10 @@
 import cors from 'cors'
 import express from 'express'
 import { createSessionMiddleware } from './config/session.js'
+import {
+  csrfProtection,
+  getAllowedOrigin,
+} from './middleware/csrfProtection.js'
 import applicationRoutes from './routes/applicationRoutes.js'
 import authRoutes from './routes/authRoutes.js'
 import profileRoutes from './routes/profileRoutes.js'
@@ -11,10 +15,11 @@ const app = express()
 app.set('trust proxy', process.env.NODE_ENV === 'production' ? 1 : false)
 app.use(
   cors({
-    origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+    origin: getAllowedOrigin(),
     credentials: true,
   }),
 )
+app.use(csrfProtection)
 app.use(express.json({ limit: '20kb' }))
 app.use(createSessionMiddleware())
 

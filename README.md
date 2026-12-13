@@ -1,118 +1,297 @@
-# JobTrack – Job Application Tracker
+# JobTrack — Job Application Tracker
 
-JobTrack is a MERN application for keeping job applications, interview progress, and follow-up notes in one place. Each person signs in to a private account, completes a job-seeker profile, and manages only their own applications. The React dashboard talks to an Express REST API, which validates and stores records in MongoDB through Mongoose.
+> A secure MERN job application tracker with private accounts, interview scheduling, follow-ups, and application analytics.
 
-## Architecture
+## Table of Contents
+
+1. [Project Description](#1-project-description)
+2. [Features and Functionality](#2-features-and-functionality)
+3. [Technologies Used](#3-technologies-used)
+4. [Application Architecture](#4-application-architecture)
+5. [Setup and Installation](#5-setup-and-installation)
+6. [Running the Application](#6-running-the-application)
+7. [Screenshots](#7-screenshots)
+8. [AI Development Experience — Code0](#8-ai-development-experience--code0)
+9. [Specific Tasks Done with Code0](#9-specific-tasks-done-with-code0)
+10. [REST API Reference](#10-rest-api-reference)
+11. [Deployment Notes](#11-deployment-notes)
+12. [Known Limitations](#12-known-limitations)
+
+---
+
+## 1. Project Description
+
+JobTrack is a MERN application for organising a personal job search. Users create an account, complete a private job-seeker profile, and track their applications, statuses, interviews, follow-ups, and notes by hand. Each application and its activity belongs only to the signed-in user.
+
+Job details are entered by the user. JobTrack does **not** import applications from LinkedIn, Naukri, Indeed, or other job boards.
+
+---
+
+## 2. Features and Functionality
+
+**Accounts and profile**
+- Private registration, sign-in, and session-based authentication
+- Profile: name, email, phone, location, current role, target roles, LinkedIn, and portfolio
+
+**Application tracking**
+- Create, edit, search, filter, paginate, and delete applications
+- Fields: company, role, location, application date and time, status, source, job URL, and notes
+- The date and time default to the current local time when you add an application
+- Type-ahead suggestions for company, role, and location, taken from your own saved applications (you can still type new values)
+
+**Activity and scheduling**
+- Schedule interviews and follow-ups
+- Add timestamped notes to each application's timeline
+- See upcoming interviews and follow-ups in one view
+
+**Analytics**
+- Count of applications in each status
+- Number of applications per month over the last 12 months
+
+**Privacy and security**
+- Each user's applications and suggestions are kept separate from other accounts
+- Passwords are hashed with bcrypt, the session cookie is HttpOnly, and CSRF checks and rate limiting are in place
+
+---
+
+## 3. Technologies Used
+
+| Layer | Stack |
+| --- | --- |
+| Frontend | React 19, Vite, Axios, lucide-react |
+| Backend | Node.js, Express 5, Mongoose |
+| Database | MongoDB Atlas |
+| Auth & Security | express-session, connect-mongo, bcryptjs, CORS, CSRF checks, express-rate-limit |
+| Testing & Quality | Node.js test runner, Oxlint |
+
+---
+
+## 4. Application Architecture
 
 ```text
-client/                         React 19 + Vite
-  src/api/applications.js       Axios requests and API error messages
-  src/components/               Account, profile, dashboard stats, application list and form
-  src/App.jsx                   Auth state, dashboard state, search and CRUD interactions
-server/                         Express 5 + Mongoose
-  src/server.js                 Environment setup, database connection, startup
-  src/app.js                    Middleware, MongoDB sessions and API routes
-  src/config/db.js              MongoDB connection
-  src/config/session.js         HttpOnly cookie and Mongo-backed session store
-  src/models/User.js            Account credentials and job-seeker profile
-  src/models/JobApplication.js  Owner-scoped application schema and validation
-  src/routes/                   REST endpoint declarations
-  src/controllers/              Request handling and persistence
-  src/middleware/               Authentication, not-found and API error handling
-  src/utils/                    Search and status query construction
+React 19 + Vite
+  App.jsx and components ── Axios + session cookie ── Express 5 REST API
+                                                    ├── auth/profile middleware and routes
+                                                    ├── controllers and Mongoose validation
+                                                    └── MongoDB Atlas
 ```
 
-The profile includes name, account email, phone, location, current role, target roles, LinkedIn, and portfolio URL. Applications contain `companyName`, `role`, `location`, `applicationDate`, `status`, and `notes`, plus an owner reference. Status is one of `Applied`, `Interview`, `Selected`, or `Rejected`; created and updated timestamps are maintained by Mongoose.
+**Frontend (`client/src/`)**
+- `App.jsx` manages the signed-in state and dashboard actions
+- `api/` holds the Axios helpers
+- `components/` holds the account, profile, application, timeline, analytics, and upcoming-activity UI
 
-## Requirements
+**Backend (`server/src/`)**
+- `app.js` puts the middleware and routes together
+- `routes/` maps the endpoints
+- `controllers/` handles requests
+- `models/` holds the Mongoose schemas
+- `middleware/` protects requests
+- `utils/` builds bounded queries and analytics
 
-- Node.js 20 or newer and npm
-- A MongoDB Atlas cluster, database user, and network access configured for your development machine
+**Authentication flow**
+- Sessions are stored on the server in MongoDB. The browser only gets an HttpOnly cookie, which is marked Secure in production.
+- The session ID is regenerated at login.
+- SameSite defaults to `Lax`. `Strict` is supported, and `None` is allowed only in production over HTTPS.
+- CORS accepts only the configured frontend origin. State-changing requests from another origin, or with `Sec-Fetch-Site: cross-site`, are rejected.
 
-## Local setup
+---
 
-1. Install dependencies:
+## 5. Setup and Installation
 
-   ```sh
-   cd server
-   npm install
-   cd ../client
-   npm install
-   ```
+### Requirements
 
-2. Copy `server/.env.example` to `server/.env`, set `MONGODB_URI` to your MongoDB Atlas connection string, and set `SESSION_SECRET` to a random secret of at least 32 characters. Generate one with:
+- Node.js **20.19.0+** and npm (required by Mongoose 9)
+- A MongoDB Atlas cluster, a database user, and network access set up for your machine
 
-   ```sh
-   node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
-   ```
+### Step 1 — Install dependencies
 
-   Never commit `.env` or paste a real database URI or session secret into documentation or source code. URL-encode special characters in the database password.
+```sh
+cd server
+npm install
+cd ../client
+npm install
+```
 
-3. Optionally copy `client/.env.example` to `client/.env`. The API uses the Vite development proxy by default. Change `API_PROXY_TARGET` if the backend is listening somewhere other than `http://localhost:5000`; set `VITE_API_BASE_URL` only when the API should be accessed at a different base URL.
+### Step 2 — Configure the server environment
 
-4. Start the API and frontend in separate terminals:
+Copy `server/.env.example` to `server/.env`, then set:
+- `MONGODB_URI` to your Atlas connection string (URL-encode any special characters in the password)
+- `SESSION_SECRET` to a random string of at least 32 characters
 
-   ```sh
-   npm --prefix server run dev
-   npm --prefix client run dev
-   ```
+To generate a secret:
 
-   Open the local URL printed by Vite. The API listens on port `5000` by default and exposes `GET /api/health` for a basic readiness check. The API exits with a clear message if the database or session configuration is missing.
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
 
-## Environment variables
+> ⚠️ Never commit `.env`, and never put a real database URI or session secret in source code or documentation.
+
+### Step 3 — Configure the client (optional)
+
+Copy `client/.env.example` to `client/.env` only if you need to:
+- change `API_PROXY_TARGET`, if the backend is not running at `http://localhost:5000`
+- set `VITE_API_BASE_URL`, if the API is served from a different base URL
+
+### Environment variables
 
 | Variable | Used by | Default | Purpose |
 | --- | --- | --- | --- |
 | `MONGODB_URI` | Server | Required | MongoDB Atlas connection string |
-| `SESSION_SECRET` | Server | Required | Random secret (at least 32 characters) used to sign session cookies |
-| `PORT` | Server | `5000` | API listening port |
-| `CLIENT_ORIGIN` | Server | `http://localhost:5173` | Allowed browser origin for CORS |
-| `API_PROXY_TARGET` | Vite dev server | `http://localhost:5000` | Backend target for `/api` requests |
-| `VITE_API_BASE_URL` | Browser build | `/api` | Axios API base URL |
+| `SESSION_SECRET` | Server | Required | Signs session cookies (≥ 32 chars) |
+| `SESSION_COOKIE_SAME_SITE` | Server | `lax` | `lax`, `strict`, or `none` (`none` needs production HTTPS) |
+| `PORT` | Server | `5000` | API port |
+| `CLIENT_ORIGIN` | Server | `http://localhost:5173` | Browser origin allowed by CORS |
+| `API_PROXY_TARGET` | Vite dev server | `http://localhost:5000` | Where `/api` requests are sent |
+| `VITE_API_BASE_URL` | Browser build | `/api` | Axios base URL |
+| `TEST_MONGODB_URI` | Integration tests | Not set | Disposable test database (its name must contain `test`) |
 
-Only the server should receive the MongoDB URI. Do not use a `VITE_` variable for secrets: Vite exposes those values to browser code.
+> Only the server should receive the MongoDB URI. Never put a secret in a `VITE_` variable, because Vite exposes those values to browser code.
 
-Authentication uses server-side sessions stored in MongoDB. The browser receives an HttpOnly, SameSite=Lax cookie; it is marked Secure in production. Axios sends cookies with requests, and Express allows the configured `CLIENT_ORIGIN`. Do not store passwords or session identifiers in browser storage. Registration hashes passwords with bcrypt before storage. On login or registration, the session identifier is regenerated.
+---
 
-Registration is limited to 20 attempts per IP per 15 minutes. Sign-in is limited to 20 attempts per IP and 10 attempts per normalized email per 15 minutes. These defaults use an in-memory limiter; deployments with multiple API instances should configure a shared rate-limit store.
+## 6. Running the Application
 
-## REST API
+Start the API and the frontend in **two separate terminals**:
 
-All endpoints are under `/api`. Successful collection responses use `{ "applications": [...] }`; a single record response uses `{ "application": {...} }`. Errors return `{ "message": "..." }`.
+```sh
+npm --prefix server run dev
+npm --prefix client run dev
+```
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/health` | API readiness response |
-| `POST` | `/auth/register` | Create an account and sign in |
-| `POST` | `/auth/login` | Sign in and start a private session |
-| `POST` | `/auth/logout` | End the current session |
-| `GET` | `/auth/me` | Return the signed-in user's safe account/profile data |
-| `GET` | `/profile` | Read the signed-in user's profile |
-| `PUT` | `/profile` | Complete or edit profile details |
-| `GET` | `/applications` | List the signed-in user's applications; optional `search` matches company or role and `status` filters by status |
-| `GET` | `/applications/stats` | Counts for the signed-in user's applications |
-| `POST` | `/applications` | Create an application owned by the signed-in user |
-| `GET` | `/applications/:id` | Read one of the signed-in user's applications |
-| `PUT` / `PATCH` | `/applications/:id` | Update an owned application's editable fields |
-| `PATCH` | `/applications/:id/status` | Update an owned application's status |
-| `DELETE` | `/applications/:id` | Delete an owned application |
+- Open the local URL that Vite prints.
+- The API runs on port `5000` by default.
+- `GET /api/health` is a basic readiness check.
+- If the database or session configuration is missing, the API exits with a clear message.
 
-Except for health, registration, and login, these endpoints require the session cookie. Profile setup requires name, phone, location, current role, and at least one target role; LinkedIn and portfolio links are optional HTTPS URLs. Create/update requests accept JSON with the application fields. Company, role, and location are required; status and field lengths are validated by the Mongoose schema. Search treats input as literal text rather than a regular expression. Responses never include password hashes.
+### Tests and quality checks
 
-Applications created before per-user accounts were introduced have no owner. They are intentionally left untouched and will not be shown in signed-in accounts; do not assign old records to a user without verifying who owns them.
-
-## Checks
-
-Run the backend model/query tests and the client lint and production build:
+Run these from the repository root:
 
 ```sh
 npm --prefix server test
+npm --prefix client test
 npm --prefix client run lint
 npm --prefix client run build
+npm audit --prefix server
 ```
 
-For an Atlas-backed manual check, register two disposable accounts, complete/edit each profile, sign out and sign back in, then create separate applications under each account. Confirm each account sees only its own applications and stats, and cannot read, update, or delete the other account's records. Also try creating an application, changing status, searching/filtering, and verify dashboard counts; submit incomplete forms and check their validation messages. Use disposable test data and remove it after testing.
+**Latest results**
 
-## Understanding the UI flow
+| Check | Result |
+| --- | --- |
+| Backend tests | ✅ 37 passed, 1 skipped |
+| Frontend tests | ✅ 7 passed |
+| Frontend lint | ✅ Passed |
+| Production build | ✅ Passed |
+| `npm audit` (server) | ✅ 0 vulnerabilities |
 
-`App.jsx` owns authentication and dashboard state and coordinates requests. `api/applications.js` is the only browser module that knows endpoint paths; cookies keep the session out of browser storage. `AccountPage` handles registration/sign-in, `ProfileSetupPage` collects and edits profile details, and the application components handle tracker workflows. On the server, routes map HTTP paths to controller functions, `requireAuth` resolves the session user, controllers scope database operations to that user, and Mongoose models enforce persistence-level validation.
+The skipped test is the two-account HTTP/MongoDB integration test. To run it, set `TEST_MONGODB_URI` to a disposable database whose name contains `test`, then run `npm --prefix server test`. It does **not** fall back to `MONGODB_URI`. The test creates temporary accounts and applications and deletes them afterwards.
+
+> Never point `TEST_MONGODB_URI` at production or at a database containing personal data.
+
+---
+
+## 7. Screenshots
+
+### Dashboard
+![JobTrack dashboard](screenshots/dashboard.png.png)
+
+### Profile setup
+![Profile setup](screenshots/03-profile-setup-execution.png.png)
+
+### Development evidence
+- [Repository analysis](screenshots/01-repository-analysis.png.png)
+- [Code0 interaction](screenshots/02-code0-interaction.png.png)
+- [Code changes and approval](screenshots/04.code0-code%20changes%20And%20approval.png)
+- [Test run with Code0](screenshots/05.test%20with%20code0.png)
+
+---
+
+## 8. AI Development Experience — Code0
+
+Code0 was used as an AI coding assistant to:
+- inspect the existing project before changing it
+- implement focused changes
+- investigate bugs
+- run tests
+
+I reviewed every change against the current code and verified it with the project's checks. Code0 was **not** treated as a substitute for testing or independent review. The existing project was extended rather than rebuilt, and the earlier work and screenshots were kept.
+
+---
+
+## 9. Specific Tasks Done with Code0
+
+| # | Task | How Code0 was used | What I checked independently | Outcome |
+| --- | --- | --- | --- | --- |
+| 1 | Repository architecture review | Inspected the MERN structure, working tree, and existing features before extending them | Reviewed `git status`, routes, controllers, models, and React components | The existing app was improved, not rebuilt, and earlier work and screenshots were kept |
+| 2 | Backend security and API improvements | Implemented session/CSRF protection, owner-scoped CRUD, validation, pagination, analytics, activity endpoints, and generic error responses | Backend unit and controller tests (37 passed, 1 skipped); `npm audit` reported 0 vulnerabilities | Security and API behaviour have automated test coverage |
+| 3 | Dashboard and workflow improvements | Connected application management, interview and follow-up scheduling, timeline notes, analytics, and upcoming activities | Frontend tests (7 passed), lint, and production build | Working tracking workflows were added within the existing design |
+| 4 | Suggestions and date/time debugging | Replaced browser-dependent suggestions with an account-scoped type-ahead list; set the default application date/time to the current local time | Added tests for owner-scoped suggestions and local date/time serialisation | Suggestions come only from the user's own records, and new applications start at the current local time |
+| 5 | Regression tests and documentation | Added focused regression tests and wrote this README | Re-ran all tests, lint, and the build; confirmed the screenshot files exist | The README reflects the current implementation |
+
+---
+
+## 10. REST API Reference
+
+All endpoints are under `/api`. Errors return `{ "message": "..." }`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/health` | Readiness check |
+| `POST` | `/auth/register` | Register (returns 202 with a generic response that doesn't reveal whether the email exists) |
+| `POST` | `/auth/login` | Sign in and start a session |
+| `POST` | `/auth/logout` | End the session |
+| `GET` | `/auth/me` | Current user's safe account and profile data |
+| `GET` | `/profile` | Read the profile |
+| `PUT` | `/profile` | Create or update the profile |
+| `GET` | `/applications` | List your applications (`search`, `status`, `page`, `limit`) |
+| `GET` | `/applications/stats` | Status counts and the last 12 months of activity |
+| `GET` | `/applications/suggestions` | Your distinct company, role, and location values |
+| `GET` | `/applications/upcoming` | Upcoming interviews and follow-ups (`days` ≤ 90) |
+| `POST` | `/applications` | Create an application |
+| `GET` | `/applications/:id` | Read one application |
+| `PUT` / `PATCH` | `/applications/:id` | Update an application |
+| `PATCH` | `/applications/:id/status` | Update the status |
+| `POST` | `/applications/:id/activities` | Add a timeline note |
+| `DELETE` | `/applications/:id` | Delete an application |
+
+**Rules**
+- Every endpoint except health, register, and login needs the session cookie.
+- The profile requires name, phone, location, current role, and at least one target role. LinkedIn and portfolio links are optional HTTPS URLs.
+- Allowed sources are `LinkedIn`, `Naukri`, `Indeed`, `Company Website`, and `Other`. Company, role, location, and date are required.
+- Pagination defaults to 10 items per page, with a maximum of 100. Search and status filters can be combined.
+- The list response format is `{ "applications": [...], "pagination": { "page", "limit", "total", "totalPages" } }`.
+- Password hashes are never returned.
+
+**Rate limits (per 15 minutes)**
+- Registration: 20 attempts per IP
+- Login: 20 attempts per IP and 10 per normalised email
+
+**Legacy data:** applications created before per-user accounts existed have no owner. They are deliberately left untouched and are not shown to any account. Don't assign them to a user without verifying who owns them.
+
+---
+
+## 11. Deployment Notes
+
+- Host the React build on a static frontend provider and the Express API on a Node.js host.
+- Restrict MongoDB Atlas network access to the server.
+- Set `MONGODB_URI`, `SESSION_SECRET`, `CLIENT_ORIGIN`, and `NODE_ENV=production` in the backend host's secret settings.
+- Set `VITE_API_BASE_URL` or a production proxy, and use HTTPS.
+- If the frontend and API are on different sites, set `SESSION_COOKIE_SAME_SITE=none`, and only when both use HTTPS.
+
+> The production deployment has not been exercised or verified yet.
+
+---
+
+## 12. Known Limitations
+
+- The rate limiter stores its data in memory, so running several API instances needs a shared store.
+- The MongoDB integration test has not been run, because it needs `TEST_MONGODB_URI`.
+- Frontend tests cover API error mapping and date/time serialisation, but they don't render components yet.
+- Interview notifications, job-board imports, and a verified live deployment are out of scope.
+- Dependency audit: 4 advisories were fixed by upgrading `connect-mongo` to v6 (with the MongoDB 7.9 driver) and replacing `nodemon` with Node's built-in `--watch`. Re-run the audit after any dependency changes.
+
+---
+
+**Topics:** `mern` `react` `vite` `nodejs` `express` `mongodb` `mongoose` `job-tracker` `job-search` `portfolio-project`

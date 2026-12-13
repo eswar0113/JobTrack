@@ -1,5 +1,7 @@
 import axios from 'axios'
 
+export { getApiErrorMessage, isUnauthorized } from './errors.js'
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
   withCredentials: true,
@@ -7,7 +9,7 @@ const api = axios.create({
 
 export async function registerAccount(credentials) {
   const { data } = await api.post('/auth/register', credentials)
-  return data.user
+  return data.message
 }
 
 export async function loginAccount(credentials) {
@@ -34,16 +36,44 @@ export async function saveProfile(profile) {
   return data.profile
 }
 
-export async function fetchApplications({ search = '', status = '' } = {}) {
+export async function fetchApplications({
+  search = '',
+  status = '',
+  page = 1,
+  limit = 10,
+} = {}) {
   const { data } = await api.get('/applications', {
-    params: { search: search || undefined, status: status || undefined },
+    params: {
+      search: search || undefined,
+      status: status || undefined,
+      page,
+      limit,
+    },
   })
-  return data.applications
+  return data
 }
 
 export async function fetchApplicationStats() {
   const { data } = await api.get('/applications/stats')
   return data
+}
+
+export async function fetchApplicationSuggestions() {
+  const { data } = await api.get('/applications/suggestions')
+  return data.suggestions
+}
+
+export async function fetchUpcomingActivities(days = 30) {
+  const { data } = await api.get('/applications/upcoming', { params: { days } })
+  return data.activities
+}
+
+export async function addApplicationActivity(id, note) {
+  const { data } = await api.post(`/applications/${id}/activities`, {
+    type: 'note_added',
+    note,
+  })
+  return data.activity
 }
 
 export async function createApplication(application) {
@@ -63,15 +93,4 @@ export async function updateApplicationStatus(id, status) {
 
 export async function removeApplication(id) {
   await api.delete(`/applications/${id}`)
-}
-
-export function getApiErrorMessage(error) {
-  return (
-    error.response?.data?.message ||
-    'Could not reach JobTrack. Check that the API server is running and try again.'
-  )
-}
-
-export function isUnauthorized(error) {
-  return error.response?.status === 401
 }

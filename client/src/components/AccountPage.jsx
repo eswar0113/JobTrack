@@ -5,6 +5,7 @@ export default function AccountPage({
   mode,
   busy,
   error,
+  notice,
   onModeChange,
   onSubmit,
 }) {
@@ -58,6 +59,7 @@ export default function AccountPage({
             />
           </label>
           {error && <p className="form-error" role="alert">{error}</p>}
+          {notice && <p className="account-notice" role="status">{notice}</p>}
           <button className="button button-primary account-submit" type="submit" disabled={busy}>
             <LockKeyhole size={15} />
             {busy ? 'Please wait…' : mode === 'register' ? 'Create account' : 'Sign in'}

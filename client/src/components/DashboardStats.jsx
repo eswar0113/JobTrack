@@ -1,4 +1,4 @@
-import { BriefcaseBusiness, CheckCircle2, CircleX, Video } from 'lucide-react'
+import { BriefcaseBusiness, CheckCircle2, CircleX, Send, Video } from 'lucide-react'
 
 const cards = [
   {
@@ -7,9 +7,10 @@ const cards = [
     icon: BriefcaseBusiness,
     tone: 'violet',
   },
-  { key: 'interviews', label: 'Interviews', icon: Video, tone: 'blue' },
-  { key: 'selected', label: 'Offers received', icon: CheckCircle2, tone: 'green' },
-  { key: 'rejected', label: 'Not selected', icon: CircleX, tone: 'rose' },
+  { key: 'applied', label: 'Applied', icon: Send, tone: 'blue' },
+  { key: 'interviews', label: 'Interview', icon: Video, tone: 'blue' },
+  { key: 'selected', label: 'Selected', icon: CheckCircle2, tone: 'green' },
+  { key: 'rejected', label: 'Rejected', icon: CircleX, tone: 'rose' },
 ]
 
 export default function DashboardStats({ stats }) {
