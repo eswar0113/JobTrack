@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   filterSavedApplicationSuggestions,
+  formatApplicationDate,
   getSavedApplicationSuggestions,
   toApplicationPayload,
   toLocalDateTimeInput,
@@ -23,6 +24,14 @@ test('saved application recommendations match typed substrings case-insensitivel
   )
 
   assert.deepEqual(suggestions, ['San Francisco', 'San Jose'])
+})
+
+test('application dates display in the selected timezone', () => {
+  const applicationDate = new Date('2026-12-14T01:00:00.000Z')
+  const localDate = formatApplicationDate(applicationDate, 'America/Los_Angeles')
+  const utcDate = formatApplicationDate(applicationDate, 'UTC')
+
+  assert.notEqual(localDate, utcDate)
 })
 
 test('optional interview and follow-up dates serialize as null when blank', () => {

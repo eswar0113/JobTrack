@@ -19,7 +19,7 @@ export function csrfProtection(req, res, next) {
 
   if (
     (requestOrigin && requestOrigin !== allowedOrigin) ||
-    fetchSite === 'cross-site'
+    (!requestOrigin && fetchSite === 'cross-site')
   ) {
     return res.status(403).json({ message: 'Request origin is not allowed.' })
   }

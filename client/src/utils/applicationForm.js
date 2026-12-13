@@ -23,6 +23,16 @@ export function filterSavedApplicationSuggestions(suggestions, value) {
     .slice(0, 6)
 }
 
+export function formatApplicationDate(value, timeZone) {
+  const options = {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }
+  if (timeZone) options.timeZone = timeZone
+  return new Intl.DateTimeFormat(undefined, options).format(new Date(value))
+}
+
 export function toLocalDateTimeInput(value) {
   if (!value) return ''
   const date = new Date(value)

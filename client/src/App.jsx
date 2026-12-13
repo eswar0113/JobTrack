@@ -74,6 +74,7 @@ function App() {
   const [saving, setSaving] = useState(false)
   const [updatingId, setUpdatingId] = useState('')
   const searchInputRef = useRef(null)
+  const dataRequestIdRef = useRef(0)
 
   useEffect(() => {
     function handleSearchShortcut(event) {
@@ -116,14 +117,37 @@ function App() {
     }
   }, [])
 
+  const clearPrivateData = useCallback(() => {
+    dataRequestIdRef.current += 1
+    setApplications([])
+    setStats(emptyStats)
+    setUpcomingActivities([])
+    setPagination(emptyPagination)
+    setPage(1)
+    setSearch('')
+    setActiveFilter(filters[0])
+    setLoading(false)
+    setError('')
+    setSuccessMessage('')
+    setModalError('')
+    setModalOpen(false)
+    setEditingApplication(null)
+    setSavedSuggestions(emptySuggestions)
+    setSuggestionsLoading(false)
+    setSuggestionsError('')
+    setUpdatingId('')
+    setProfileError('')
+  }, [])
+
   const handleUnauthorized = useCallback((requestError) => {
     if (!isUnauthorized(requestError)) return false
+    clearPrivateData()
     setUser(null)
     setActivePage('dashboard')
     setAuthMode('login')
     setAuthError(getApiErrorMessage(requestError))
     return true
-  }, [])
+  }, [clearPrivateData])
 
   useEffect(() => {
     if (!modalOpen || !user) return undefined
@@ -151,6 +175,8 @@ function App() {
   }, [handleUnauthorized, modalOpen, user])
 
   const loadData = useCallback(async (query, filter, requestedPage = page) => {
+    const requestId = dataRequestIdRef.current + 1
+    dataRequestIdRef.current = requestId
     setLoading(true)
     setError('')
     try {
@@ -160,6 +186,7 @@ function App() {
         fetchApplicationStats(),
         fetchUpcomingActivities(),
       ])
+      if (requestId !== dataRequestIdRef.current) return
       const nextPagination = applicationResult.pagination || emptyPagination
       if (nextPagination.totalPages > 0 && requestedPage > nextPagination.totalPages) {
         setPage(nextPagination.totalPages)
@@ -170,10 +197,11 @@ function App() {
       setStats(nextStats)
       setUpcomingActivities(nextUpcoming)
     } catch (requestError) {
+      if (requestId !== dataRequestIdRef.current) return
       if (handleUnauthorized(requestError)) return
       setError(getApiErrorMessage(requestError))
     } finally {
-      setLoading(false)
+      if (requestId === dataRequestIdRef.current) setLoading(false)
     }
   }, [handleUnauthorized, page])
 
@@ -210,16 +238,14 @@ function App() {
     setAuthError('')
     try {
       await logoutAccount()
+      clearPrivateData()
       setUser(null)
       setActivePage('dashboard')
       setAuthMode('login')
-      setApplications([])
-      setStats(emptyStats)
-      setSavedSuggestions(emptySuggestions)
-      setUpcomingActivities([])
-      setPagination(emptyPagination)
     } catch (requestError) {
-      setProfileError(getApiErrorMessage(requestError))
+      const message = getApiErrorMessage(requestError)
+      setProfileError(message)
+      setError(message)
     }
   }
 

@@ -35,7 +35,7 @@ test('CSRF protection rejects state-changing requests from another origin', () =
   assert.deepEqual(res.body, { message: 'Request origin is not allowed.' })
 })
 
-test('CSRF protection accepts the configured frontend origin', () => {
+test('CSRF protection accepts the configured frontend origin for cross-site requests', () => {
   const originalOrigin = process.env.CLIENT_ORIGIN
   process.env.CLIENT_ORIGIN = 'http://localhost:5173'
 
@@ -43,7 +43,9 @@ test('CSRF protection accepts the configured frontend origin', () => {
     const req = {
       method: 'PATCH',
       get(name) {
-        return name === 'origin' ? 'http://localhost:5173' : undefined
+        if (name === 'origin') return 'http://localhost:5173'
+        if (name === 'sec-fetch-site') return 'cross-site'
+        return undefined
       },
     }
     let continued = false

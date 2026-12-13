@@ -155,7 +155,7 @@ sequenceDiagram
 
 - Sessions live on the server in MongoDB. The browser only holds an HttpOnly cookie.
 - SameSite defaults to `Lax`. `Strict` is supported, and `None` is allowed only in production over HTTPS.
-- CORS accepts only the configured `CLIENT_ORIGIN`. State-changing requests from another origin, or that carry `Sec-Fetch-Site: cross-site`, are rejected.
+- CORS accepts only the configured `CLIENT_ORIGIN`. State-changing requests with a different `Origin` are rejected. A cross-site request without an `Origin` is rejected using Fetch Metadata; the exact configured origin remains allowed for split frontend/API deployments using HTTPS and `SameSite=None`.
 
 ---
 
@@ -243,7 +243,7 @@ npm audit --prefix server
 | Check | Result |
 | --- | --- |
 | Backend tests | ✅ 37 passed, 1 skipped |
-| Frontend tests | ✅ 7 passed |
+| Frontend tests | ✅ 8 passed |
 | Frontend lint | ✅ Passed |
 | Production build | ✅ Passed |
 | `npm audit` (server and client) | ✅ 0 vulnerabilities |
@@ -288,7 +288,7 @@ I reviewed every change against the current code and verified it with the projec
 | --- | --- | --- | --- | --- |
 | 1 | Repository architecture review | Inspected the MERN structure, working tree, and existing features before extending them | Reviewed `git status`, routes, controllers, models, and React components | The existing app was improved, not rebuilt, and earlier work and screenshots were kept |
 | 2 | Backend security and API improvements | Implemented session/CSRF protection, owner-scoped CRUD, validation, pagination, analytics, activity endpoints, and generic error responses | Backend unit and controller tests (37 passed, 1 skipped); `npm audit` reported 0 vulnerabilities | Security and API behaviour have automated test coverage |
-| 3 | Dashboard and workflow improvements | Connected application management, interview and follow-up scheduling, timeline notes, analytics, and upcoming activities | Frontend tests (7 passed), lint, and production build | Working tracking workflows were added within the existing design |
+| 3 | Dashboard and workflow improvements | Connected application management, interview and follow-up scheduling, timeline notes, analytics, and upcoming activities | Frontend tests (8 passed), lint, and production build | Working tracking workflows were added within the existing design |
 | 4 | Suggestions and date/time debugging | Replaced browser-dependent suggestions with an account-scoped type-ahead list; set the default application date/time to the current local time | Added tests for owner-scoped suggestions and local date/time serialisation | Suggestions come only from the user's own records, and new applications start at the current local time |
 | 5 | Regression tests and documentation | Added focused regression tests and wrote this README | Re-ran all tests, lint, and the build; confirmed the screenshot files exist | The README reflects the current implementation |
 

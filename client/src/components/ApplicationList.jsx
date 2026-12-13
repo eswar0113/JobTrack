@@ -5,18 +5,10 @@ import {
   Pencil,
   Trash2,
 } from 'lucide-react'
+import { formatApplicationDate } from '../utils/applicationForm.js'
 import ActivityTimeline from './ActivityTimeline.jsx'
 
 const statuses = ['Applied', 'Interview', 'Selected', 'Rejected']
-
-function formatDate(value) {
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(value))
-}
 
 function initials(company) {
   return company
@@ -65,7 +57,7 @@ export default function ApplicationList({
             <p className="application-role">{application.role}</p>
             <div className="application-meta">
               <span><MapPin size={14} />{application.location}</span>
-              <span><CalendarDays size={14} />Applied {formatDate(application.applicationDate)}</span>
+              <span><CalendarDays size={14} />Applied {formatApplicationDate(application.applicationDate)}</span>
               {application.source && <span className="source-tag">{application.source}</span>}
               {application.jobUrl && (
                 <a className="job-link" href={application.jobUrl} target="_blank" rel="noreferrer">
@@ -74,10 +66,10 @@ export default function ApplicationList({
               )}
             </div>
             {application.interviewDate && (
-              <p className="scheduled-detail"><strong>Interview:</strong> {formatDate(application.interviewDate)}{application.interviewDetails ? ` · ${application.interviewDetails}` : ''}</p>
+              <p className="scheduled-detail"><strong>Interview:</strong> {formatApplicationDate(application.interviewDate)}{application.interviewDetails ? ` · ${application.interviewDetails}` : ''}</p>
             )}
             {application.followUpDate && (
-              <p className="scheduled-detail"><strong>Follow up:</strong> {formatDate(application.followUpDate)}</p>
+              <p className="scheduled-detail"><strong>Follow up:</strong> {formatApplicationDate(application.followUpDate)}</p>
             )}
             {application.notes && <p className="application-notes">{application.notes}</p>}
           </div>
