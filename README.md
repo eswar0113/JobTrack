@@ -349,13 +349,13 @@ All endpoints are under `/api`. Errors return `{ "message": "..." }`.
 
 ## 11. Deployment Notes
 
-- Host the React build on a static frontend provider and the Express API on a Node.js host.
-- Restrict MongoDB Atlas network access to the server.
-- Set `MONGODB_URI`, `SESSION_SECRET`, `CLIENT_ORIGIN`, and `NODE_ENV=production` in the backend host's secret settings.
-- Set `VITE_API_BASE_URL` or a production proxy, and use HTTPS.
-- If the frontend and API are on different sites, set `SESSION_COOKIE_SAME_SITE=none`, and only when both use HTTPS.
+- `render.yaml` defines a free Render web service for the API and a free Render static site for the client. In Render, create a Blueprint from this repository and provide `MONGODB_URI` when prompted. Render generates `SESSION_SECRET`.
+- Create or use a MongoDB Atlas cluster and database user. In Atlas Network Access, allow the Render API service's outbound IP ranges for its selected region; your development machine's IP does not allow the hosted service to connect. Do not allow `0.0.0.0/0`.
+- The Blueprint assumes the public URLs `https://jobtrack-api.onrender.com` and `https://jobtrack-web.onrender.com`. If Render assigns different URLs, update `CLIENT_ORIGIN` on the API service and `VITE_API_BASE_URL` on the static site, then redeploy the client.
+- The frontend and API use HTTPS and share the `onrender.com` site, so `SESSION_COOKIE_SAME_SITE=lax` is configured. If you use custom domains on different sites, set `SESSION_COOKIE_SAME_SITE=none` only when both domains use HTTPS.
+- Render's free web service spins down after a period without traffic, so its first request afterward can be slow. The free tier is intended for hobby projects and is not an always-on production deployment.
 
-> The production deployment has not been exercised or verified yet.
+> The production deployment has not been exercised or verified yet. Keep `.env` files and database credentials out of Git; `MONGODB_URI` belongs only in the API service's environment, never in a `VITE_` variable.
 
 ---
 
