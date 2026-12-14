@@ -91,7 +91,7 @@ flowchart LR
     end
 
     subgraph DB["🗄️ MongoDB Atlas"]
-        COL["users · profiles<br/>applications · activities"]
+        COL["users (profile fields)<br/>applications · embedded activities"]
         SES["sessions<br/>(connect-mongo)"]
     end
 
@@ -262,11 +262,20 @@ The skipped test is the two-account HTTP/MongoDB integration test. To run it, se
 ### Profile setup
 ![Profile setup](screenshots/03-profile-setup-execution.png.png)
 
+### Short feature walkthrough
+
+1. Register and complete your private job-seeker profile.
+2. Add an application with its source, job link, application date, and notes.
+3. Edit the application to add an interview date or follow-up reminder, then update its status.
+4. Open the activity timeline to add a note; use search, status filters, and pagination to find applications.
+5. Review the dashboard's status totals, monthly application chart, and upcoming activities.
+
 ### Development evidence
 - [Repository analysis](screenshots/01-repository-analysis.png.png)
 - [Code0 interaction](screenshots/02-code0-interaction.png.png)
 - [Code changes and approval](screenshots/04.code0-code%20changes%20And%20approval.png)
 - [Test run with Code0](screenshots/05.test%20with%20code0.png)
+- [CodeZero project dependency graph](screenshots/07.graph.png)
 
 ---
 
