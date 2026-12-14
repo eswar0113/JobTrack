@@ -11,13 +11,13 @@ services:
       - key: NODE_ENV
         value: production
       - key: SESSION_COOKIE_SAME_SITE
-        value: lax
+        value: none
       - key: SESSION_SECRET
         generateValue: true
       - key: MONGODB_URI
         sync: false
       - key: CLIENT_ORIGIN
-        value: https://jobtrack-web.onrender.com
+        value: https://jobtrack-web-ijyy.onrender.com
 
   - type: web
     name: jobtrack-web
@@ -27,4 +27,4 @@ services:
     staticPublishPath: ./dist
     envVars:
       - key: VITE_API_BASE_URL
-        value: https://jobtrack-api.onrender.com/api
+        value: https://jobtrack-api-j2h6.onrender.com/api
