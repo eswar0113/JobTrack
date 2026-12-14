@@ -10,7 +10,7 @@
 4. [Application Architecture](#4-application-architecture)
 5. [Setup and Installation](#5-setup-and-installation)
 6. [Running the Application](#6-running-the-application)
-7. [Screenshots](#7-screenshots)
+7. [Screenshots](#7-screenshots-and-demo)
 8. [AI Development Experience — Code0](#8-ai-development-experience--code0)
 9. [Specific Tasks Done with Code0](#9-specific-tasks-done-with-code0)
 10. [REST API Reference](#10-rest-api-reference)
