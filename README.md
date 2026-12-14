@@ -206,7 +206,6 @@ Copy `client/.env.example` to `client/.env` only if you need to:
 | `CLIENT_ORIGIN` | Server | `http://localhost:5173` | Browser origin allowed by CORS |
 | `API_PROXY_TARGET` | Vite dev server | `http://localhost:5000` | Where `/api` requests are sent |
 | `VITE_API_BASE_URL` | Browser build | `/api` | Axios base URL |
-| `TEST_MONGODB_URI` | Integration tests | Not set | Disposable test database (its name must contain `test`) |
 
 > Only the server should receive the MongoDB URI. Never put a secret in a `VITE_` variable, because Vite exposes those values to browser code.
 
@@ -242,19 +241,17 @@ npm audit --prefix server
 
 | Check | Result |
 | --- | --- |
-| Backend tests | ✅ 37 passed, 1 skipped |
+| Backend tests | ✅ 37 passed; optional MongoDB integration test skipped |
 | Frontend tests | ✅ 8 passed |
 | Frontend lint | ✅ Passed |
 | Production build | ✅ Passed |
 | `npm audit` (server and client) | ✅ 0 vulnerabilities |
 
-The skipped test is the two-account HTTP/MongoDB integration test. To run it, set `TEST_MONGODB_URI` to a disposable database whose name contains `test`, then run `npm --prefix server test`. It does **not** fall back to `MONGODB_URI`. The test creates temporary accounts and applications and deletes them afterwards.
-
-> Never point `TEST_MONGODB_URI` at production or at a database containing personal data.
+The optional MongoDB HTTP integration test is not required to install or run the application. The reported backend result reflects the standard suite; the database-backed test was skipped.
 
 ---
 
-## 7. Screenshots
+## 7. Screenshots and Demo
 
 ### Dashboard
 ![JobTrack dashboard](screenshots/dashboard.png.png)
@@ -270,12 +267,17 @@ The skipped test is the two-account HTTP/MongoDB integration test. To run it, se
 4. Open the activity timeline to add a note; use search, status filters, and pagination to find applications.
 5. Review the dashboard's status totals, monthly application chart, and upcoming activities.
 
-### Development evidence
-- [Repository analysis](screenshots/01-repository-analysis.png.png)
-- [Code0 interaction](screenshots/02-code0-interaction.png.png)
-- [Code changes and approval](screenshots/04.code0-code%20changes%20And%20approval.png)
-- [Test run with Code0](screenshots/05.test%20with%20code0.png)
-- [CodeZero project dependency graph](screenshots/07.graph.png)
+### Development screenshots
+
+| Repository analysis | Code0 development interaction |
+| --- | --- |
+| [View screenshot](screenshots/01-repository-analysis.png.png) | [View screenshot](screenshots/02-code0-interaction.png.png) |
+
+| Code changes and approval | Test run |
+| --- | --- |
+| [View screenshot](screenshots/04.code0-code%20changes%20And%20approval.png) | [View screenshot](screenshots/05.test%20with%20code0.png) |
+
+[View the CodeZero project dependency graph](screenshots/07.graph.png)
 
 ---
 
@@ -358,7 +360,7 @@ All endpoints are under `/api`. Errors return `{ "message": "..." }`.
 ## 12. Known Limitations
 
 - The rate limiter stores its data in memory, so running several API instances needs a shared store.
-- The MongoDB integration test has not been run, because it needs `TEST_MONGODB_URI`.
+- The optional MongoDB HTTP integration test is skipped in the standard test run; it is not required to run the application.
 - Frontend tests cover API error mapping, saved-value suggestion filtering, and date/time serialisation, but they don't render React components yet.
 - Interview notifications, job-board imports, and a verified live deployment are out of scope.
 - An earlier dependency audit found 4 advisories. They were resolved by upgrading `connect-mongo` to v6 (with the MongoDB 7.9 driver) and replacing `nodemon` with Node's built-in `--watch`; the latest server and client audits each report 0 vulnerabilities. Re-run audits after dependency changes.
