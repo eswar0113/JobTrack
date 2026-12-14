@@ -22,7 +22,6 @@ services:
   - type: web
     name: jobtrack-web
     runtime: static
-    plan: free
     rootDir: client
     buildCommand: npm ci && npm run build
     staticPublishPath: ./dist
