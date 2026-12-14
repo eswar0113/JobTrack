@@ -130,10 +130,12 @@ jobtrack/
 
 ```text
 Browser ──► CORS check ──► CSRF / Sec-Fetch-Site check ──► Rate limiter
-        ──► Session auth (MongoDB store) ──► Route ──► Controller
+        ──► Session auth (protected routes; MongoDB store) ──► Route ──► Controller
         ──► Mongoose validation ──► MongoDB Atlas (owner-scoped query)
         ◄── JSON response  { ... } or { "message": "..." }
 ```
+
+Health, registration, and login are public routes; the session-auth step shown above applies to protected API routes.
 
 ### Authentication flow
 
